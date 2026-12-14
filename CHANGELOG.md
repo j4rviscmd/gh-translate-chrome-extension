@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/j4rviscmd/gh-translate-chrome-extension/compare/v0.4.1...v0.5.0) (2026-12-14)
+
+
+### Features
+
+* disable translation per repository ([#22](https://github.com/j4rviscmd/gh-translate-chrome-extension/issues/22)) ([90bfeef](https://github.com/j4rviscmd/gh-translate-chrome-extension/commit/90bfeef72ceaa1fdeabee23bcf94d75aabf477e9))
+
 ## [0.4.1](https://github.com/j4rviscmd/gh-translate-chrome-extension/compare/v0.4.0...v0.4.1) (2026-09-24)
 
 

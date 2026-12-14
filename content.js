@@ -43,6 +43,20 @@ function currentPage() {
   return null;
 }
 
+function isPageDisabled() {
+  return findDisabledRule(settings.disabledRepos, parseGitHubContext(location.pathname)) !== null;
+}
+
+function getState() {
+  const { repo, owner } = parseGitHubContext(location.pathname);
+  return {
+    supported: currentPage() !== null,
+    translated,
+    repo,
+    owner,
+  };
+}
+
 // Composer pages (new issue, new PR) have no translation targets, but the
 // bottom-right input helper is shown there for drafting text.
 // Why: /compare/ is anchored to owner/repo scope so code-view paths that
@@ -53,7 +67,7 @@ const COMPOSER_PATTERNS = [/\/issues\/new(\/choose)?\/?$/, /^\/[^/]+\/[^/]+\/com
 // only get the status toast, not the button/panel. settings.helper hides
 // the button everywhere.
 function hasHelperUI() {
-  if (!settings.helper) return false;
+  if (!settings.helper || isPageDisabled()) return false;
   const page = currentPage();
   return (page !== null && page !== 'readme') || COMPOSER_PATTERNS.some((p) => p.test(location.pathname));
 }
@@ -310,7 +324,7 @@ async function translateNodes(nodes) {
 }
 
 async function translatePage() {
-  if (translating || translated) return;
+  if (translating || translated || isPageDisabled()) return;
   if (!('Translator' in window)) {
     showStatus('Translator API is not available in this browser.');
     return;
@@ -337,7 +351,8 @@ async function translatePage() {
   }
   // Why: the rerun's translatePage() reaches the drain below on its own run;
   // falling through here would interleave a second drain with it.
-  if (applyRerun()) return;
+  const rerun = applyRerun();
+  if (rerun) return rerun;
   // Comments that arrived mid-run were queued; translate them now.
   if (translated && pendingComments.length) drainPendingComments();
 }
@@ -360,7 +375,7 @@ function queueTranslateOnActivation() {
     removeEventListener('click', onActivate);
     removeEventListener('keydown', onActivate);
     // Manual toggles reach this retry path too, so settings.auto must not gate it.
-    if (!translated) translatePage();
+    if (!translated && !isPageDisabled()) translatePage();
   };
   addEventListener('click', onActivate);
   addEventListener('keydown', onActivate);
@@ -396,15 +411,17 @@ async function drainPendingComments() {
 // restore and re-translate with the new settings.
 let rerunOnFinish = false;
 
+// Returns the rerun's promise so a caller awaiting translatePage() (e.g. the
+// settings-changed handler) also waits for the re-translation to finish;
+// returns null when no rerun is pending.
 function applyRerun() {
-  if (!rerunOnFinish) return false;
+  if (!rerunOnFinish) return null;
   rerunOnFinish = false;
   // Why: restorePage() must run first — it resets `translated`, and
   // translatePage() early-returns while `translated` is still true, so
   // swapping the two lines would silently skip the re-translate.
   restorePage();
-  translatePage();
-  return true;
+  return translatePage();
 }
 
 // Mutations inside our own UI (status toasts, panel) must not re-trigger this
@@ -418,7 +435,7 @@ function applyRerun() {
 // just those — originals.has() skips nodes that stayed translated.
 const observer = new MutationObserver((mutations) => {
   handlePossibleUrlChange();
-  if (!translated && !translating) return;
+  if ((!translated && !translating) || isPageDisabled()) return;
   const selector = activeSelectors().join(',');
   if (!selector) return; // no active area for the current page type
   let added = false;
@@ -460,41 +477,57 @@ function restorePage() {
       originals.delete(node);
     }
   }
+  pendingComments.length = 0;
   translated = false;
   hideStatus();
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'get-state') {
-    sendResponse({ supported: currentPage() !== null, translated });
+    sendResponse(getState());
     return false;
   }
   if (message.type === 'toggle-translate') {
-    if (!currentPage()) {
-      sendResponse({ supported: false, translated: false });
+    if (!currentPage() || isPageDisabled()) {
+      sendResponse(getState());
     } else if (translated) {
       restorePage();
-      sendResponse({ supported: true, translated: false });
+      sendResponse(getState());
     } else {
-      translatePage().then(() => sendResponse({ supported: true, translated }));
+      translatePage().then(() => sendResponse(getState()));
       return true; // async response
     }
     return false;
   }
   if (message.type === 'settings-changed') {
     const wasTranslated = translated;
+    const wasDisabled = isPageDisabled();
     if (wasTranslated) restorePage();
-    loadSettings().then(() => {
+    loadSettings().then(async () => {
+      const nowDisabled = isPageDisabled();
       updateBodyClasses();
+      if (nowDisabled) {
+        cancelAutoTranslate();
+        // Why: pre-load restore only runs when wasTranslated was true; call again
+        // to hide any status toast (e.g. queueTranslateOnActivation) and revert
+        // nodes translated mid-run or while loadSettings() was pending.
+        restorePage();
+      }
       if (translating) {
         // A run is in flight with the old settings; redo it when it finishes.
+        // If now disabled, applyRerun() restores originals and translatePage() no-ops.
         rerunOnFinish = true;
+        sendResponse(getState());
         return;
       }
-      // Re-translate with the new pair when the page was already translated.
-      if (wasTranslated) translatePage();
+      // Re-translate when already translated, or auto-translate immediately
+      // after re-enabling a previously disabled repository.
+      if (!nowDisabled && currentPage() && (wasTranslated || (wasDisabled && settings.auto))) {
+        await translatePage();
+      }
+      sendResponse(getState());
     });
-    return false;
+    return true; // async response
   }
 });
 
@@ -605,6 +638,13 @@ function buildUI() {
 const SETTLE_QUIET_MS = 800;
 const SETTLE_MAX_MS = 5000;
 let autoTimer;
+let autoMaxTimer;
+
+function cancelAutoTranslate() {
+  settleObserver.disconnect();
+  clearTimeout(autoTimer);
+  clearTimeout(autoMaxTimer);
+}
 
 const settleObserver = new MutationObserver(() => {
   clearTimeout(autoTimer);
@@ -612,17 +652,15 @@ const settleObserver = new MutationObserver(() => {
 });
 
 function tryAutoTranslate() {
-  settleObserver.disconnect();
-  clearTimeout(autoTimer);
-  if (settings.auto && !translated && currentPage()) translatePage();
+  cancelAutoTranslate();
+  if (settings.auto && !translated && currentPage() && !isPageDisabled()) translatePage();
 }
 
 function scheduleAutoTranslate() {
-  settleObserver.disconnect();
-  clearTimeout(autoTimer);
+  cancelAutoTranslate();
   settleObserver.observe(document.body, { childList: true, subtree: true });
   autoTimer = setTimeout(tryAutoTranslate, SETTLE_QUIET_MS);
-  setTimeout(tryAutoTranslate, SETTLE_MAX_MS); // hard cap
+  autoMaxTimer = setTimeout(tryAutoTranslate, SETTLE_MAX_MS); // hard cap
 }
 
 // Two gates: helper surfaces get the button/panel, every translatable
@@ -630,7 +668,7 @@ function scheduleAutoTranslate() {
 // status toast. Shared by navigation and settings changes so the helper
 // toggle applies without a reload.
 function updateBodyClasses() {
-  const page = currentPage();
+  const page = isPageDisabled() ? null : currentPage();
   const helper = hasHelperUI();
   document.body.classList.toggle('ght-translate-page', helper);
   document.body.classList.toggle('ght-status-page', page !== null || helper);
@@ -642,15 +680,18 @@ function updateBodyClasses() {
 }
 
 function onPageChange() {
+  cancelAutoTranslate();
   // GitHub's soft navigation re-renders body children, wiping our appended
   // UI (button/panel/status); buildUI() no-ops while still attached.
   buildUI();
   updateBodyClasses();
-  const page = currentPage();
-  if (!page) hideStatus();
   // New DOM after navigation: old Text nodes (and their originals) are gone.
   translated = false;
-  if (page) scheduleAutoTranslate();
+  if (currentPage() && !isPageDisabled()) {
+    scheduleAutoTranslate();
+  } else {
+    hideStatus();
+  }
 }
 
 // GitHub's React issue UI no longer fires turbo:load on soft navigation,

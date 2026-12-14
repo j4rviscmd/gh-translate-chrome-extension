@@ -24,6 +24,9 @@ jobs:
           node --check popup.js
           node --check shared.js
 
+      - name: Unit tests
+        run: node --test shared.test.mjs
+
       # Why include-list instead of excluding dev files: new local-only files
       # (configs, sources, scratch dirs) must never leak into the store build.
       - name: Build store zip

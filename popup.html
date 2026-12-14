@@ -7,6 +7,14 @@
 <body>
   <button id="toggle-translate" class="primary">Translate</button>
 
+  <div id="repo-bar" class="repo-bar" hidden>
+    <div class="repo-info">
+      <div id="repo-status-label" class="repo-label"></div>
+      <div id="repo-name" class="repo-name"></div>
+    </div>
+    <button type="button" id="repo-toggle" class="switch" role="switch" aria-checked="true" aria-label="Enable translation on this repository"></button>
+  </div>
+
   <div class="row">
     <select id="source-language" aria-label="Source language"></select>
     <span class="arrow">&rarr;</span>
@@ -56,6 +64,18 @@
     <input type="number" id="concurrency" min="1" max="96" step="1" aria-label="Parallel translations">
     <span>Parallel translations</span>
   </label>
+
+  <details id="disabled-repos-section" class="disabled-repos">
+    <summary>
+      <span>Disabled repositories <span id="disabled-repos-count" class="count-badge">0</span></span>
+    </summary>
+    <ul id="disabled-repos-list" class="repo-list"></ul>
+    <form id="add-repo-form" class="add-repo-form">
+      <input type="text" id="add-repo-input" placeholder="owner/repo or owner/*" aria-label="Repository or owner wildcard to disable">
+      <button type="submit" class="secondary">Add</button>
+    </form>
+    <div id="add-repo-error" class="field-error" hidden></div>
+  </details>
 
   <div id="status" class="status" hidden></div>
 

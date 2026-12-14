@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/j4rviscmd/gh-translate-chrome-extension/compare/v0.5.0...v0.5.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* apply repository rules to Projects issue panes ([#25](https://github.com/j4rviscmd/gh-translate-chrome-extension/issues/25)) ([4ac4911](https://github.com/j4rviscmd/gh-translate-chrome-extension/commit/4ac4911b6f83b475d005e7361dad5a89528b366f))
+
 ## [0.5.0](https://github.com/j4rviscmd/gh-translate-chrome-extension/compare/v0.4.1...v0.5.0) (2026-12-14)
 
 

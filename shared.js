@@ -63,12 +63,30 @@ function isValidSegment(seg) {
   return seg !== '.' && seg !== '..' && SEGMENT_PATTERN.test(seg);
 }
 
-// Extracts { repo, owner } (both lowercased, or null) from a github.com pathname.
-// Projects boards have no repo in the URL, so repo is null while owner is set
-// to let owner/* rules disable them.
-function parseGitHubContext(pathname) {
+// Reads the issue pane's repository from a Projects board query string:
+// ?pane=issue&issue=<owner>|<repo>|<number> (pipes arrive URL-encoded).
+// The path only carries the board owner, so this is the sole per-repo signal.
+// Gated on pane=issue like currentPage(): a leftover issue param on the bare
+// board must not make the board itself look like that repository.
+function projectsRepoFromSearch(search) {
+  const params = new URLSearchParams(search);
+  if (params.get('pane') !== 'issue') return null;
+  const [owner, repoName = ''] = (params.get('issue') || '').split('|');
+  const ownerSegment = owner.toLowerCase();
+  const repoSegment = repoName.toLowerCase();
+  if (!isValidSegment(ownerSegment) || !isValidSegment(repoSegment)) return null;
+  return `${ownerSegment}/${repoSegment}`;
+}
+
+// Extracts { repo, owner } (both lowercased, or null) from a github.com location.
+// Projects boards keep the repo out of the path: it comes from the issue pane
+// query when one is open, and repo stays null on the bare board so nothing but
+// owner/* rules (matched against the board owner) disable it.
+function parseGitHubContext(pathname, search = '') {
   const projectsMatch = PROJECTS_OWNER_PATTERN.exec(pathname);
   if (projectsMatch) {
+    const repo = projectsRepoFromSearch(search);
+    if (repo) return { repo, owner: repo.split('/')[0] };
     return { repo: null, owner: projectsMatch[1].toLowerCase() };
   }
   const match = /^\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);

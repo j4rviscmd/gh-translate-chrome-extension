@@ -36,6 +36,47 @@ test('parseGitHubContext extracts repo/owner on repository pages and owner-only 
   });
 });
 
+test('parseGitHubContext reads the pane repository from the Projects issue query', () => {
+  const pane = parseGitHubContext(
+    '/users/j4rviscmd/projects/1/views/1',
+    '?sliceBy%5Bvalue%5D=j4rviscmd%2Fbilibili-downloader-gui&pane=issue&itemId=324801876&issue=j4rviscmd%7Cbilibili-downloader-gui%7C1025'
+  );
+  assert.deepEqual(pane, {
+    repo: 'j4rviscmd/bilibili-downloader-gui',
+    owner: 'j4rviscmd',
+  });
+  // The pane's own repo wins over the board owner, so owner/* follows the content.
+  assert.deepEqual(parseGitHubContext('/orgs/acme/projects/7', '?pane=issue&issue=other%7Crepo%7C12'), {
+    repo: 'other/repo',
+    owner: 'other',
+  });
+  // Bare board or unusable reference: fall back to the board owner.
+  assert.deepEqual(parseGitHubContext('/orgs/acme/projects/7', '?pane=issue'), { repo: null, owner: 'acme' });
+  assert.deepEqual(parseGitHubContext('/orgs/acme/projects/7', '?pane=issue&issue=broken'), {
+    repo: null,
+    owner: 'acme',
+  });
+  assert.deepEqual(parseGitHubContext('/orgs/acme/projects/7', '?issue=..%7C..%7C1'), { repo: null, owner: 'acme' });
+  // A leftover issue param without the open pane keeps the board context.
+  assert.deepEqual(
+    parseGitHubContext('/users/j4rviscmd/projects/1/views/1', '?issue=j4rviscmd%7Cbilibili-downloader-gui%7C1025'),
+    { repo: null, owner: 'j4rviscmd' }
+  );
+});
+
+test('findDisabledRule applies repo rules to a Projects pane context', () => {
+  const pane = parseGitHubContext(
+    '/users/j4rviscmd/projects/1/views/1',
+    '?pane=issue&issue=j4rviscmd%7Cbilibili-downloader-gui%7C1025'
+  );
+  assert.equal(
+    findDisabledRule(['j4rviscmd/bilibili-downloader-gui'], pane),
+    'j4rviscmd/bilibili-downloader-gui'
+  );
+  assert.equal(findDisabledRule(['j4rviscmd/*'], pane), 'j4rviscmd/*');
+  assert.equal(findDisabledRule(['other/repo'], pane), null);
+});
+
 test('parseGitHubContext ignores non-repository top-level GitHub paths', () => {
   for (const path of [
     '/',

@@ -6,7 +6,8 @@ browser. This policy explains what the extension does with data.
 ## What the extension stores
 
 - **Settings only** (source/target language, auto-translate, helper
-  visibility, and per-area toggles), saved in `chrome.storage.sync` so your
+  visibility, per-area toggles, and the list of repositories where
+  translation is disabled), saved in `chrome.storage.sync` so your
   preferences follow your Chrome profile.
 - No browsing history, page content, credentials, or personal data is
   stored or transmitted by the extension.

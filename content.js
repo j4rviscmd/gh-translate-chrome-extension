@@ -44,11 +44,14 @@ function currentPage() {
 }
 
 function isPageDisabled() {
-  return findDisabledRule(settings.disabledRepos, parseGitHubContext(location.pathname)) !== null;
+  const context = parseGitHubContext(location.pathname, location.search);
+  return findDisabledRule(settings.disabledRepos, context) !== null;
 }
 
 function getState() {
-  const { repo, owner } = parseGitHubContext(location.pathname);
+  // Why: the query string is needed here — Projects issue panes carry the
+  // repository only in ?issue=owner|repo|number.
+  const { repo, owner } = parseGitHubContext(location.pathname, location.search);
   return {
     supported: currentPage() !== null,
     translated,

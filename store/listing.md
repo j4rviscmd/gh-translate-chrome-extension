@@ -29,6 +29,7 @@ What it translates:
 - Issue and pull request lists: row titles
 - Pull request conversation tabs
 - Repository overview pages: the rendered README
+- GitHub Projects boards: issue panes opened from the board
 
 Features:
 
@@ -37,6 +38,9 @@ Features:
   popup
 - Per-area control: translate titles, bodies & comments, and list
   titles separately for issues, pull requests, and READMEs
+- Per-repository control: turn translation off for a repository or an
+  entire owner (`owner/repo`, `owner/*`) from the popup, with a managed
+  list of disabled repositories
 - Text already written in your language is detected and left untouched
 - Optional input helper: type in your language and get text ready to
   paste into a GitHub comment box (translates in the reverse direction)
